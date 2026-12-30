@@ -1,0 +1,38 @@
+name: hydrate-release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  hydrate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch, verify and commit tested release files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -rf cove-hydrate
+          mkdir cove-hydrate
+          cd cove-hydrate
+          git clone --depth 1 --branch main "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          curl -fsSL --retry 5 --retry-delay 4 -o "$RUNNER_TEMP/cove-page.html" "https://tmpfiles.org/wte2wXFeb0Uf/cove-release.tar.gz"
+          direct=$(grep -oE 'https://tmpfiles\.org/dl/[^" ]+/cove-release\.tar\.gz' "$RUNNER_TEMP/cove-page.html" | head -1 || true)
+          test -n "$direct"
+          curl -fsSL --retry 5 --retry-delay 4 -o "$RUNNER_TEMP/cove-release.tar.gz" "$direct"
+          echo "6b0d71ce15543fe87fdd7f2fe53dc08b96ac2482bf05f020dbaf89f0de0b13ed  $RUNNER_TEMP/cove-release.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cove-release.tar.gz" -C .
+          echo "f4ba6048594c9b79ad5b3649ffb8e6849b5536686f53ad58e618cd7725d3fce0  cove-cipher-itch.zip" | sha256sum -c -
+          test -f screenshots/05-cove-cipher-cleared.png
+          test -f tools/cover.html
+          git config user.name "Hudson Dukette"
+          git config user.email "hudsoduk@gmail.com"
+          git add -A
+          git rm -q .github/workflows/hydrate-release.yml
+          git commit -m "Add Cove Cipher release files, cover, screenshots and zip"
+          git push origin main
